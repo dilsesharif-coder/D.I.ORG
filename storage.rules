@@ -1,0 +1,184 @@
+rules_version = '2';
+
+// ============================================================================
+// DILSE INTERNATIONAL SMART LEARNING — FIREBASE STORAGE SECURITY RULES
+// Independent Firebase project: gen-lang-client-0826829394
+// IMPORTANT: Review and test in Firebase Emulator Suite BEFORE deploying.
+// ============================================================================
+
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // Global default deny-all
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedSuperAdmin() {
+      return isVerified() &&
+        request.auth.token.email == 'abudallahwekha@gmail.com';
+    }
+
+    function isSuperAdmin() {
+      return isVerified() && (
+        isBootstrappedSuperAdmin() ||
+        request.auth.token.role == 'super_admin' ||
+        (firestore.exists(/databases/ai-studio-40d6f7a9-0f6f-4844-b799-d448256a7aba/documents/admins/$(request.auth.uid)) &&
+          firestore.get(/databases/ai-studio-40d6f7a9-0f6f-4844-b799-d448256a7aba/documents/admins/$(request.auth.uid)).data.role == 'super_admin' &&
+          firestore.get(/databases/ai-studio-40d6f7a9-0f6f-4844-b799-d448256a7aba/documents/admins/$(request.auth.uid)).data.status == 'active')
+      );
+    }
+
+    function isPlatformAdmin() {
+      return isSuperAdmin() || (
+        isVerified() && (
+          request.auth.token.role in ['admin', 'course_admin'] ||
+          (firestore.exists(/databases/ai-studio-40d6f7a9-0f6f-4844-b799-d448256a7aba/documents/admins/$(request.auth.uid)) &&
+            firestore.get(/databases/ai-studio-40d6f7a9-0f6f-4844-b799-d448256a7aba/documents/admins/$(request.auth.uid)).data.role in ['admin', 'course_admin'] &&
+            firestore.get(/databases/ai-studio-40d6f7a9-0f6f-4844-b799-d448256a7aba/documents/admins/$(request.auth.uid)).data.status == 'active')
+        )
+      );
+    }
+
+    function isPaymentVerifier() {
+      return isSuperAdmin() || (
+        isVerified() && (
+          request.auth.token.canVerifyPayments == true ||
+          (firestore.exists(/databases/ai-studio-40d6f7a9-0f6f-4844-b799-d448256a7aba/documents/admins/$(request.auth.uid)) &&
+            firestore.get(/databases/ai-studio-40d6f7a9-0f6f-4844-b799-d448256a7aba/documents/admins/$(request.auth.uid)).data.status == 'active' &&
+            firestore.get(/databases/ai-studio-40d6f7a9-0f6f-4844-b799-d448256a7aba/documents/admins/$(request.auth.uid)).data.canVerifyPayments == true)
+        )
+      );
+    }
+
+    function isApprovedTeacher() {
+      return isVerified() &&
+        firestore.exists(/databases/ai-studio-40d6f7a9-0f6f-4844-b799-d448256a7aba/documents/users/$(request.auth.uid)) &&
+        firestore.get(/databases/ai-studio-40d6f7a9-0f6f-4844-b799-d448256a7aba/documents/users/$(request.auth.uid)).data.role == 'teacher' &&
+        firestore.get(/databases/ai-studio-40d6f7a9-0f6f-4844-b799-d448256a7aba/documents/users/$(request.auth.uid)).data.status == 'active';
+    }
+
+    function isCourseEditor(courseId) {
+      return isApprovedTeacher() && (
+        (firestore.exists(/databases/ai-studio-40d6f7a9-0f6f-4844-b799-d448256a7aba/documents/courses/$(courseId)) &&
+          firestore.get(/databases/ai-studio-40d6f7a9-0f6f-4844-b799-d448256a7aba/documents/courses/$(courseId)).data.createdBy == request.auth.uid) ||
+        (firestore.exists(/databases/ai-studio-40d6f7a9-0f6f-4844-b799-d448256a7aba/documents/teacherAssignments/$(request.auth.uid + '_' + courseId)) &&
+          firestore.get(/databases/ai-studio-40d6f7a9-0f6f-4844-b799-d448256a7aba/documents/teacherAssignments/$(request.auth.uid + '_' + courseId)).data.status == 'active')
+      );
+    }
+
+    function hasEntitlement(userId, resourceId) {
+      return isSignedIn() &&
+        firestore.exists(/databases/ai-studio-40d6f7a9-0f6f-4844-b799-d448256a7aba/documents/entitlements/$(userId + '_' + resourceId)) &&
+        firestore.get(/databases/ai-studio-40d6f7a9-0f6f-4844-b799-d448256a7aba/documents/entitlements/$(userId + '_' + resourceId)).data.status == 'active';
+    }
+
+    function isSafeImage(maxBytes) {
+      return request.resource.size < maxBytes &&
+        request.resource.contentType.matches('image/(jpeg|png|webp)');
+    }
+
+    function isSafeDocument(maxBytes) {
+      return request.resource.size < maxBytes &&
+        request.resource.contentType.matches('(application/pdf|image/(jpeg|png|webp)|text/plain)');
+    }
+
+    function isSafeVideo(maxBytes) {
+      return request.resource.size < maxBytes &&
+        request.resource.contentType.matches('video/(mp4|webm)');
+    }
+
+    // 1. Public course thumbnail images (safe public marketing assets)
+    match /public/course-thumbnails/{courseId}/{fileName} {
+      allow read: if true;
+      allow write: if (isPlatformAdmin() || isCourseEditor(courseId)) && isSafeImage(5 * 1024 * 1024);
+    }
+
+    // 2. User profile photos (owner writes, authenticated reads; max 3 MB image)
+    match /users/{userId}/profile/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn() && request.auth.uid == userId && isSafeImage(3 * 1024 * 1024);
+      allow delete: if isSignedIn() && (request.auth.uid == userId || isSuperAdmin());
+    }
+
+    // 3. Course lesson videos & downloadable materials (paid entitlement enforced!)
+    match /courses/{courseId}/videos/{fileName} {
+      allow read: if isPlatformAdmin() ||
+        isCourseEditor(courseId) ||
+        (firestore.exists(/databases/ai-studio-40d6f7a9-0f6f-4844-b799-d448256a7aba/documents/courses/$(courseId)) &&
+          firestore.get(/databases/ai-studio-40d6f7a9-0f6f-4844-b799-d448256a7aba/documents/courses/$(courseId)).data.published == true &&
+          (firestore.get(/databases/ai-studio-40d6f7a9-0f6f-4844-b799-d448256a7aba/documents/courses/$(courseId)).data.accessType == 'free' ||
+            hasEntitlement(request.auth.uid, courseId)));
+      allow write: if (isPlatformAdmin() || isCourseEditor(courseId)) && isSafeVideo(500 * 1024 * 1024);
+    }
+
+    match /courses/{courseId}/materials/{fileName} {
+      allow read: if isPlatformAdmin() ||
+        isCourseEditor(courseId) ||
+        (firestore.exists(/databases/ai-studio-40d6f7a9-0f6f-4844-b799-d448256a7aba/documents/courses/$(courseId)) &&
+          firestore.get(/databases/ai-studio-40d6f7a9-0f6f-4844-b799-d448256a7aba/documents/courses/$(courseId)).data.published == true &&
+          (firestore.get(/databases/ai-studio-40d6f7a9-0f6f-4844-b799-d448256a7aba/documents/courses/$(courseId)).data.accessType == 'free' ||
+            hasEntitlement(request.auth.uid, courseId)));
+      allow write: if (isPlatformAdmin() || isCourseEditor(courseId)) && isSafeDocument(50 * 1024 * 1024);
+    }
+
+    // 4. Student assignment submissions (learner owner + owning/assigned course teacher + admin)
+    match /submissions/{courseId}/{studentUid}/{fileName} {
+      allow read: if isPlatformAdmin() ||
+        (isSignedIn() && request.auth.uid == studentUid) ||
+        isCourseEditor(courseId);
+      allow write: if isSignedIn() &&
+        request.auth.uid == studentUid &&
+        isSafeDocument(20 * 1024 * 1024);
+      allow delete: if isSuperAdmin();
+    }
+
+    // 5. Generated certificates (Admin SDK writes ONLY; owner or admin reads)
+    match /certificates/{recipientUid}/{fileName} {
+      allow read: if isPlatformAdmin() ||
+        (isSignedIn() && request.auth.uid == recipientUid);
+      allow write: if false; // Trusted backend / Cloud Functions ONLY
+    }
+
+    // 6. Digital library files (free+published OR entitled OR owner/admin)
+    match /library/{itemId}/{fileName} {
+      allow read: if isPlatformAdmin() ||
+        (isApprovedTeacher() &&
+          firestore.exists(/databases/ai-studio-40d6f7a9-0f6f-4844-b799-d448256a7aba/documents/libraryItems/$(itemId)) &&
+          firestore.get(/databases/ai-studio-40d6f7a9-0f6f-4844-b799-d448256a7aba/documents/libraryItems/$(itemId)).data.createdBy == request.auth.uid) ||
+        (firestore.exists(/databases/ai-studio-40d6f7a9-0f6f-4844-b799-d448256a7aba/documents/libraryItems/$(itemId)) &&
+          firestore.get(/databases/ai-studio-40d6f7a9-0f6f-4844-b799-d448256a7aba/documents/libraryItems/$(itemId)).data.published == true &&
+          (firestore.get(/databases/ai-studio-40d6f7a9-0f6f-4844-b799-d448256a7aba/documents/libraryItems/$(itemId)).data.accessType == 'free' ||
+            hasEntitlement(request.auth.uid, itemId)));
+      allow write: if isPlatformAdmin() && isSafeDocument(100 * 1024 * 1024);
+    }
+
+    // 7. Teacher private resources (owner + admin only)
+    match /teacherResources/{teacherUid}/{fileName} {
+      allow read: if isPlatformAdmin() || (isApprovedTeacher() && request.auth.uid == teacherUid);
+      allow write: if isApprovedTeacher() && request.auth.uid == teacherUid && isSafeDocument(50 * 1024 * 1024);
+      allow delete: if isSuperAdmin() || (isApprovedTeacher() && request.auth.uid == teacherUid);
+    }
+
+    // 8. Private Manual Payment Receipts (JPG/JPEG/PNG/PDF, max 5 MB; owner & payment verifiers only)
+    //    Receipts are immutable once uploaded to preserve payment audit integrity.
+    match /paymentReceipts/{userId}/{paymentId}/{fileName} {
+      allow read: if (isSignedIn() && request.auth.uid == userId) || isPaymentVerifier();
+      allow write: if isSignedIn() &&
+        request.auth.uid == userId &&
+        request.resource.size < 5 * 1024 * 1024 &&
+        request.resource.contentType.matches('(image/jpeg|image/png|application/pdf)') &&
+        firestore.exists(/databases/ai-studio-40d6f7a9-0f6f-4844-b799-d448256a7aba/documents/users/$(request.auth.uid)) &&
+        firestore.get(/databases/ai-studio-40d6f7a9-0f6f-4844-b799-d448256a7aba/documents/users/$(request.auth.uid)).data.status != 'suspended';
+      allow delete: if false;
+    }
+  }
+}

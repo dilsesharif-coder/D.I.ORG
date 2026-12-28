@@ -1,0 +1,8 @@
+{
+  "name": "Remix DILSE International Smart Learning",
+  "description": "Independent full-stack educational platform serving Nursery, Primary, Secondary, Tertiary, and Adult Education learners with smart placement, course discovery, live classes, recorded lessons, digital library, role dashboards, and administration.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

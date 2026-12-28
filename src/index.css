@@ -1,0 +1,150 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Fraunces", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-dilse-forest: #0D3B26;
+  --color-dilse-forest-dark: #082618;
+  --color-dilse-forest-light: #165437;
+  --color-dilse-gold: #C99A2E;
+  --color-dilse-gold-dark: #A67B1B;
+  --color-dilse-yellow: #EAB308;
+  --color-dilse-ivory: #FAFAF7;
+  --color-dilse-surface: #F2F4F0;
+  --color-dilse-ink: #111614;
+  --color-dilse-muted: #4A5952;
+  --color-dilse-border: #DCE1DA;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--color-dilse-ivory);
+    color: var(--color-dilse-ink);
+    scroll-behavior: smooth;
+    color-scheme: light;
+  }
+
+  html.dark {
+    background-color: #0B120F;
+    color: #EFF3F0;
+    color-scheme: dark;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* DILSE dark theme semantic token mappings across all pages, cards, tables, modals & forms */
+@layer utilities {
+  .dark .bg-\[\#FAFAF7\] {
+    background-color: #0B120F;
+  }
+  .dark .bg-white {
+    background-color: #121C17;
+  }
+  .dark .bg-\[\#FFFFFF\]\/95 {
+    background-color: rgba(11, 18, 15, 0.95);
+  }
+  .dark .bg-\[\#F2F4F0\] {
+    background-color: #1A2821;
+  }
+  .dark .hover\:bg-\[\#FAFAF7\]:hover {
+    background-color: #16221C;
+  }
+  .dark .hover\:bg-\[\#F2F4F0\]:hover {
+    background-color: #213229;
+  }
+  .dark .bg-\[\#FEF2F2\] {
+    background-color: #2D1517;
+  }
+
+  .dark .text-\[\#111614\] {
+    color: #EFF3F0;
+  }
+  /* Preserve dark ink on bright gold/yellow CTA buttons and active tabs */
+  .dark .bg-\[\#EAB308\].text-\[\#111614\] {
+    color: #111614;
+  }
+  .dark .text-\[\#4A5952\] {
+    color: #A7B8AF;
+  }
+  .dark .text-\[\#0D3B26\] {
+    color: #7AD6A8;
+  }
+  .dark .text-\[\#A67B1B\] {
+    color: #EAB308;
+  }
+  .dark .text-\[\#991B1B\] {
+    color: #FCA5A5;
+  }
+  .dark .hover\:text-\[\#0D3B26\]:hover {
+    color: #7AD6A8;
+  }
+  .dark .hover\:text-\[\#111614\]:hover {
+    color: #FFFFFF;
+  }
+  .dark .hover\:bg-\[\#EAB308\].hover\:text-\[\#111614\]:hover {
+    color: #111614;
+  }
+
+  .dark .border-\[\#DCE1DA\] {
+    border-color: #283A31;
+  }
+  .dark .border-\[\#F2F4F0\] {
+    border-color: #1F2E26;
+  }
+  .dark .border-\[\#0D3B26\] {
+    border-color: #2E7D57;
+  }
+  .dark .divide-\[\#DCE1DA\] > :not(:first-child) {
+    border-color: #283A31;
+  }
+  .dark .divide-\[\#F2F4F0\] > :not(:first-child) {
+    border-color: #1F2E26;
+  }
+  .dark .hover\:border-\[\#0D3B26\]:hover {
+    border-color: #C99A2E;
+  }
+  .dark .focus\:border-\[\#0D3B26\]:focus {
+    border-color: #EAB308;
+  }
+
+  /* Keep solid forest-green buttons & headers crisp with subtle elevated border in dark mode */
+  .dark .bg-\[\#0D3B26\] {
+    background-color: #0F462D;
+  }
+  .dark .hover\:bg-\[\#082618\]:hover {
+    background-color: #155A3B;
+  }
+
+  /* Ensure form inputs & selects read crisply in dark mode */
+  .dark input,
+  .dark select,
+  .dark textarea {
+    color: #EFF3F0;
+  }
+  .dark input::placeholder,
+  .dark textarea::placeholder {
+    color: #7C9186;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

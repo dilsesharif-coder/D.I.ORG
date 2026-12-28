@@ -1,0 +1,889 @@
+rules_version = '2';
+
+// ============================================================================
+// DILSE INTERNATIONAL SMART LEARNING — FIRESTORE SECURITY RULES V2
+// Independent Firebase project: gen-lang-client-0826829394
+// Database ID: ai-studio-40d6f7a9-0f6f-4844-b799-d448256a7aba
+// IMPORTANT: Review and test against Firebase Emulator Suite BEFORE deploying.
+// Do NOT auto-deploy over V1 without explicit operator approval.
+// ============================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default deny-all fallback
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ------------------------------------------------------------------------
+    // Core Identity, Verification, and Account Status Helpers
+    // ------------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedSuperAdmin() {
+      return isVerified() &&
+        request.auth.token.email == 'abudallahwekha@gmail.com';
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 3 && id.size() <= 128 &&
+        id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function userPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function hasUserDoc() {
+      return isSignedIn() && exists(userPath(request.auth.uid));
+    }
+
+    function userDocData() {
+      return get(userPath(request.auth.uid)).data;
+    }
+
+    function isNotSuspended() {
+      return isSignedIn() && (!hasUserDoc() || userDocData().status != 'suspended');
+    }
+
+    function isActiveAccount() {
+      return isSignedIn() && hasUserDoc() && userDocData().status == 'active';
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function unchanged(field) {
+      return !(field in incoming()) || incoming()[field] == existing()[field];
+    }
+
+    function isNonEmptyString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidCategory(val) {
+      return val in ['nursery', 'primary', 'secondary', 'tertiary', 'adult'];
+    }
+
+    function isValidAccessType(val) {
+      return val in ['free', 'paid'];
+    }
+
+    function isValidEmail(val) {
+      return val is string && val.size() >= 5 && val.size() <= 160 &&
+        val.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]{2,}$');
+    }
+
+    // ------------------------------------------------------------------------
+    // Privileged Role Helpers (Custom Claims Primary + Protected /admins Doc)
+    // Never trusts client-editable /users/{uid}.role for admin privileges.
+    // ------------------------------------------------------------------------
+    function adminRegistryPath(uid) {
+      return /databases/$(database)/documents/admins/$(uid);
+    }
+
+    function isSuperAdmin() {
+      return isVerified() && isNotSuspended() && (
+        isBootstrappedSuperAdmin() ||
+        request.auth.token.role == 'super_admin' ||
+        (exists(adminRegistryPath(request.auth.uid)) &&
+          get(adminRegistryPath(request.auth.uid)).data.role == 'super_admin' &&
+          get(adminRegistryPath(request.auth.uid)).data.status == 'active')
+      );
+    }
+
+    // Ordinary administrators (admin / course_admin) have scoped platform/course rights,
+    // NEVER super_admin promotion, teacher approval, or payment verification unless explicitly granted.
+    function isPlatformAdmin() {
+      return isSuperAdmin() || (
+        isVerified() &&
+        isNotSuspended() && (
+          request.auth.token.role in ['admin', 'course_admin'] ||
+          (exists(adminRegistryPath(request.auth.uid)) &&
+            get(adminRegistryPath(request.auth.uid)).data.role in ['admin', 'course_admin'] &&
+            get(adminRegistryPath(request.auth.uid)).data.status == 'active')
+        )
+      );
+    }
+
+    // Explicit payment-verification authorization: ONLY super_admin or active admin with canVerifyPayments == true.
+    function isPaymentVerifier() {
+      return isSuperAdmin() || (
+        isVerified() &&
+        isNotSuspended() && (
+          request.auth.token.canVerifyPayments == true ||
+          (exists(adminRegistryPath(request.auth.uid)) &&
+            get(adminRegistryPath(request.auth.uid)).data.status == 'active' &&
+            get(adminRegistryPath(request.auth.uid)).data.canVerifyPayments == true)
+        )
+      );
+    }
+
+    function isCourseAdmin() {
+      return isPlatformAdmin();
+    }
+
+    // Approved teacher must be email-verified, active status, and assigned teacher role.
+    function isApprovedTeacher() {
+      return isVerified() &&
+        hasUserDoc() &&
+        userDocData().status == 'active' &&
+        (request.auth.token.role == 'teacher' || userDocData().role == 'teacher');
+    }
+
+    // ------------------------------------------------------------------------
+    // Course Ownership, Entitlement, and Guardian Link Helpers (O(1) Lookups)
+    // ------------------------------------------------------------------------
+    function coursePath(courseId) {
+      return /databases/$(database)/documents/courses/$(courseId);
+    }
+
+    function isCourseOwner(courseId) {
+      return isApprovedTeacher() &&
+        exists(coursePath(courseId)) &&
+        get(coursePath(courseId)).data.createdBy == request.auth.uid;
+    }
+
+    // Deterministic ID: `${teacherUid}_${courseId}`
+    function teacherAssignmentPath(teacherUid, courseId) {
+      return /databases/$(database)/documents/teacherAssignments/$(teacherUid + '_' + courseId);
+    }
+
+    function isAssignedTeacher(courseId) {
+      return isApprovedTeacher() &&
+        exists(teacherAssignmentPath(request.auth.uid, courseId)) &&
+        get(teacherAssignmentPath(request.auth.uid, courseId)).data.status == 'active' &&
+        get(teacherAssignmentPath(request.auth.uid, courseId)).data.teacherUid == request.auth.uid &&
+        get(teacherAssignmentPath(request.auth.uid, courseId)).data.courseId == courseId;
+    }
+
+    function isCourseEditor(courseId) {
+      return isCourseOwner(courseId) || isAssignedTeacher(courseId);
+    }
+
+    function isCoursePublished(courseId) {
+      return exists(coursePath(courseId)) &&
+        get(coursePath(courseId)).data.published == true;
+    }
+
+    function isCourseFree(courseId) {
+      return exists(coursePath(courseId)) &&
+        get(coursePath(courseId)).data.accessType == 'free';
+    }
+
+    // Server-managed verified payment entitlement: `${userId}_${resourceId}`
+    function entitlementPath(userId, resourceId) {
+      return /databases/$(database)/documents/entitlements/$(userId + '_' + resourceId);
+    }
+
+    function hasPaidEntitlement(userId, resourceId) {
+      return isSignedIn() &&
+        exists(entitlementPath(userId, resourceId)) &&
+        get(entitlementPath(userId, resourceId)).data.status == 'active' &&
+        get(entitlementPath(userId, resourceId)).data.userId == userId &&
+        get(entitlementPath(userId, resourceId)).data.resourceId == resourceId;
+    }
+
+    function isEnrolled(userId, courseId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(userId)/enrollments/$(courseId));
+    }
+
+    // Verified parent-to-learner link: `${parentUid}_${studentUid}`
+    function parentLinkPath(parentUid, studentUid) {
+      return /databases/$(database)/documents/parentLinks/$(parentUid + '_' + studentUid);
+    }
+
+    function isLinkedParent(studentUid) {
+      return isVerified() &&
+        isActiveAccount() &&
+        exists(parentLinkPath(request.auth.uid, studentUid)) &&
+        get(parentLinkPath(request.auth.uid, studentUid)).data.status == 'active' &&
+        get(parentLinkPath(request.auth.uid, studentUid)).data.parentUid == request.auth.uid &&
+        get(parentLinkPath(request.auth.uid, studentUid)).data.studentUid == studentUid &&
+        get(parentLinkPath(request.auth.uid, studentUid)).data.verifiedBy is string;
+    }
+
+    // ------------------------------------------------------------------------
+    // Schema Helpers
+    // ------------------------------------------------------------------------
+    function validUserMutableFields() {
+      return incoming().keys().hasOnly([
+        'uid', 'displayName', 'role', 'status', 'highestLevel', 'currentLevel',
+        'currentClass', 'studyGoal', 'subjectsOfInterest', 'topicsOfInterest',
+        'learnerType', 'createdAt', 'updatedAt', 'approvalStatus', 'verificationStatus'
+      ]);
+    }
+
+    function validCourse(data) {
+      return data.keys().hasAll([
+          'id', 'title', 'category', 'className', 'subject',
+          'accessType', 'priceUsd', 'deliveryMode', 'instructorName',
+          'summary', 'published', 'createdBy'
+        ]) &&
+        isValidId(data.id) &&
+        isNonEmptyString(data.title, 3, 140) &&
+        isValidCategory(data.category) &&
+        isNonEmptyString(data.className, 2, 60) &&
+        isNonEmptyString(data.subject, 2, 80) &&
+        isValidAccessType(data.accessType) &&
+        data.priceUsd is number && data.priceUsd >= 0 && data.priceUsd <= 10000 &&
+        (data.accessType == 'paid' ? data.priceUsd > 0 : data.priceUsd == 0) &&
+        data.deliveryMode in ['self-paced', 'live', 'recorded', 'hybrid'] &&
+        isNonEmptyString(data.instructorName, 2, 100) &&
+        isNonEmptyString(data.summary, 10, 600) &&
+        data.published is bool &&
+        isNonEmptyString(data.createdBy, 3, 128);
+    }
+
+    function validLesson(data) {
+      return data.keys().hasAll([
+          'id', 'courseId', 'title', 'order', 'type',
+          'durationMinutes', 'summary', 'notesContent', 'published'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.courseId) &&
+        isNonEmptyString(data.title, 3, 140) &&
+        data.order is number && data.order >= 0 && data.order <= 500 &&
+        data.type in ['recorded', 'reading', 'live', 'assignment', 'quiz'] &&
+        data.durationMinutes is number && data.durationMinutes >= 1 && data.durationMinutes <= 600 &&
+        isNonEmptyString(data.summary, 5, 600) &&
+        isNonEmptyString(data.notesContent, 1, 10000) &&
+        data.published is bool;
+    }
+
+    // ------------------------------------------------------------------------
+    // 1. Admin Registry (Trusted role record; ONLY Super Admin or Admin SDK)
+    // ------------------------------------------------------------------------
+    match /admins/{adminUid} {
+      allow get: if isOwner(adminUid) || isPlatformAdmin();
+      allow list: if isSuperAdmin();
+      allow create, update: if isSuperAdmin() &&
+        isValidId(adminUid) &&
+        incoming().role in ['admin', 'course_admin', 'super_admin'] &&
+        incoming().status in ['active', 'suspended'];
+      // Prevent accidental client-side deletion of bootstrap/admin records; revoke via status.
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------------------
+    // 2. Users (Strict privilege protection & status enforcement)
+    // ------------------------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isOwner(userId) || isPlatformAdmin() || isLinkedParent(userId);
+      allow list: if isPlatformAdmin();
+
+      // Self-registration: ONLY student/parent (active), teacher (pending), or verified bootstrap super admin.
+      allow create: if isOwner(userId) &&
+        isValidId(userId) &&
+        incoming().uid == request.auth.uid &&
+        isNonEmptyString(incoming().displayName, 2, 100) &&
+        validUserMutableFields() &&
+        (
+          (incoming().role in ['student', 'parent'] && incoming().status == 'active') ||
+          (incoming().role == 'teacher' && incoming().status == 'pending') ||
+          (isBootstrappedSuperAdmin() && incoming().role == 'super_admin' && incoming().status == 'active')
+        );
+
+      // Update rules:
+      //  - Owner: profile fields only; NEVER role, status, approvalStatus, verificationStatus, uid, createdAt.
+      //  - Super Admin: may approve/reject teachers & assign/change privileged roles.
+      //  - Ordinary admin/course_admin: CANNOT change roles or approve teachers!
+      allow update: if (
+          isOwner(userId) &&
+          isNotSuspended() &&
+          validUserMutableFields() &&
+          isNonEmptyString(incoming().displayName, 2, 100) &&
+          unchanged('uid') &&
+          unchanged('role') &&
+          unchanged('status') &&
+          unchanged('approvalStatus') &&
+          unchanged('verificationStatus') &&
+          unchanged('createdAt')
+        ) || (
+          isSuperAdmin() &&
+          unchanged('uid') &&
+          unchanged('createdAt') &&
+          incoming().role in ['student', 'parent', 'teacher', 'admin', 'course_admin', 'super_admin'] &&
+          incoming().status in ['active', 'pending', 'suspended'] &&
+          // Protect bootstrap super admin from accidental demotion/suspension
+          (existing().role != 'super_admin' || userId != request.auth.uid || incoming().role == 'super_admin')
+        );
+
+      allow delete: if false;
+
+      // Private PII subcollection (email, phone, guardian contact)
+      match /private/{docId} {
+        allow read: if isOwner(userId) || isSuperAdmin();
+        allow create: if isOwner(userId) &&
+          incoming().uid == request.auth.uid &&
+          isOptionalString(incoming(), 'email', 160) &&
+          isOptionalString(incoming(), 'phone', 40);
+        allow update: if isOwner(userId) &&
+          isNotSuspended() &&
+          unchanged('uid') &&
+          isOptionalString(incoming(), 'email', 160) &&
+          isOptionalString(incoming(), 'phone', 40);
+        allow delete: if isSuperAdmin();
+      }
+
+      // Enrollments:
+      //  - Clients may ONLY create initial enrollment (progress=0, completed=[], status='enrolled').
+      //  - Paid courses REQUIRE verified server-managed entitlement before enrollment!
+      //  - Client updates to progressPercent/completedLessonIds/status are DENIED (Admin SDK only).
+      match /enrollments/{courseId} {
+        allow read: if isOwner(userId) ||
+          isPlatformAdmin() ||
+          isCourseEditor(courseId) ||
+          isLinkedParent(userId);
+        allow create: if isOwner(userId) &&
+          isActiveAccount() &&
+          isValidId(courseId) &&
+          incoming().userId == request.auth.uid &&
+          incoming().courseId == courseId &&
+          isCoursePublished(courseId) &&
+          (isCourseFree(courseId) || hasPaidEntitlement(userId, courseId)) &&
+          incoming().progressPercent == 0 &&
+          incoming().completedLessonIds is list &&
+          incoming().completedLessonIds.size() == 0 &&
+          incoming().status == 'enrolled';
+        allow update: if false; // Trusted backend / Cloud Functions ONLY
+        allow delete: if isSuperAdmin();
+      }
+
+      // Personal bookmarks
+      match /bookmarks/{itemId} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId) &&
+          isNotSuspended() &&
+          isValidId(itemId) &&
+          incoming().itemId == itemId &&
+          incoming().itemType in ['course', 'library', 'lesson'] &&
+          isNonEmptyString(incoming().title, 1, 140);
+        allow delete: if isOwner(userId) && isNotSuspended();
+      }
+
+      // Personal notifications copy
+      match /notifications/{notificationId} {
+        allow read: if isOwner(userId) || isSuperAdmin();
+        allow create: if isPlatformAdmin();
+        allow update: if isOwner(userId) &&
+          isNotSuspended() &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['read', 'updatedAt']) &&
+          incoming().read is bool;
+        allow delete: if isOwner(userId) && isNotSuspended();
+      }
+    }
+
+    // ------------------------------------------------------------------------
+    // 3. Education Levels (Public catalog; admin-managed)
+    // ------------------------------------------------------------------------
+    match /educationLevels/{levelId} {
+      allow read: if true;
+      allow create, update: if isCourseAdmin() &&
+        isValidId(levelId) &&
+        incoming().id == levelId &&
+        isValidCategory(incoming().category) &&
+        isNonEmptyString(incoming().name, 2, 80);
+      allow delete: if isSuperAdmin();
+    }
+
+    // ------------------------------------------------------------------------
+    // 4. Courses & Protected Subcollections (Ownership + Paid Gating)
+    // ------------------------------------------------------------------------
+    match /courses/{courseId} {
+      // Public browses published course metadata ONLY (not nested paid lessons/materials).
+      allow read: if existing().published == true ||
+        isCourseAdmin() ||
+        isCourseEditor(courseId);
+
+      // Teachers may only create UNPUBLISHED drafts owned by themselves.
+      allow create: if isValidId(courseId) &&
+        incoming().id == courseId &&
+        validCourse(incoming()) &&
+        (
+          isCourseAdmin() ||
+          (isApprovedTeacher() &&
+            incoming().createdBy == request.auth.uid &&
+            incoming().published == false)
+        );
+
+      // Teachers may only edit courses they own or are assigned to,
+      // and CANNOT change ownership (`createdBy`) or self-publish (`published`).
+      allow update: if validCourse(incoming()) &&
+        unchanged('id') &&
+        unchanged('createdBy') &&
+        unchanged('createdAt') &&
+        (
+          isCourseAdmin() ||
+          (isCourseEditor(courseId) && unchanged('published'))
+        );
+
+      allow delete: if isCourseAdmin();
+
+      // Lessons subcollection:
+      //  - Paid courses REQUIRE verified server-managed entitlement, admin, or owning/assigned teacher.
+      //  - Unpublished lessons visible ONLY to admin or owning/assigned teacher.
+      match /lessons/{lessonId} {
+        allow read: if isCourseAdmin() ||
+          isCourseEditor(courseId) ||
+          (existing().published == true &&
+            isCoursePublished(courseId) &&
+            (isCourseFree(courseId) || hasPaidEntitlement(request.auth.uid, courseId)));
+
+        allow create: if (isCourseAdmin() || isCourseEditor(courseId)) &&
+          isValidId(lessonId) &&
+          incoming().id == lessonId &&
+          incoming().courseId == courseId &&
+          validLesson(incoming());
+
+        allow update: if (isCourseAdmin() || isCourseEditor(courseId)) &&
+          unchanged('id') &&
+          unchanged('courseId') &&
+          validLesson(incoming());
+
+        allow delete: if isCourseAdmin() || isCourseEditor(courseId);
+      }
+
+      // Modules subcollection (same paid & draft gating)
+      match /modules/{moduleId} {
+        allow read: if isCourseAdmin() ||
+          isCourseEditor(courseId) ||
+          (existing().published == true &&
+            isCoursePublished(courseId) &&
+            (isCourseFree(courseId) || hasPaidEntitlement(request.auth.uid, courseId)));
+        allow create, update: if (isCourseAdmin() || isCourseEditor(courseId)) &&
+          isValidId(moduleId) &&
+          incoming().id == moduleId &&
+          incoming().courseId == courseId &&
+          isNonEmptyString(incoming().title, 3, 140) &&
+          incoming().order is number &&
+          incoming().published is bool;
+        allow delete: if isCourseAdmin() || isCourseEditor(courseId);
+      }
+
+      // Materials subcollection (same paid & draft gating)
+      match /materials/{materialId} {
+        allow read: if isCourseAdmin() ||
+          isCourseEditor(courseId) ||
+          (existing().published == true &&
+            isCoursePublished(courseId) &&
+            (isCourseFree(courseId) || hasPaidEntitlement(request.auth.uid, courseId)));
+        allow create, update: if (isCourseAdmin() || isCourseEditor(courseId)) &&
+          isValidId(materialId) &&
+          incoming().id == materialId &&
+          incoming().courseId == courseId &&
+          isNonEmptyString(incoming().title, 3, 140) &&
+          incoming().resourceType in ['notes', 'worksheet', 'slides', 'past_paper'] &&
+          incoming().published is bool;
+        allow delete: if isCourseAdmin() || isCourseEditor(courseId);
+      }
+
+      // Course announcements (enrolled/entitled learners, assigned teachers, admins)
+      match /announcements/{announcementId} {
+        allow read: if isCourseAdmin() ||
+          isCourseEditor(courseId) ||
+          (existing().published == true &&
+            isCoursePublished(courseId) &&
+            (isCourseFree(courseId) || hasPaidEntitlement(request.auth.uid, courseId)));
+        allow create: if (isCourseAdmin() || isCourseEditor(courseId)) &&
+          isValidId(announcementId) &&
+          incoming().id == announcementId &&
+          incoming().courseId == courseId &&
+          incoming().createdBy == request.auth.uid &&
+          isNonEmptyString(incoming().title, 3, 140) &&
+          isNonEmptyString(incoming().body, 5, 1000) &&
+          incoming().published is bool;
+        allow update: if (isCourseAdmin() || isCourseEditor(courseId)) &&
+          unchanged('id') &&
+          unchanged('courseId') &&
+          unchanged('createdBy');
+        allow delete: if isCourseAdmin() || isCourseEditor(courseId);
+      }
+    }
+
+    // ------------------------------------------------------------------------
+    // 5. Live Classes (Metadata public when published; meeting URLs isolated)
+    // ------------------------------------------------------------------------
+    match /liveClasses/{liveClassId} {
+      allow read: if existing().published == true ||
+        isCourseAdmin() ||
+        existing().createdBy == request.auth.uid ||
+        (('courseId' in existing()) && existing().courseId is string && isCourseEditor(existing().courseId));
+
+      allow create: if isValidId(liveClassId) &&
+        incoming().id == liveClassId &&
+        isNonEmptyString(incoming().title, 3, 140) &&
+        isValidCategory(incoming().category) &&
+        isValidAccessType(incoming().accessType) &&
+        incoming().status in ['upcoming', 'live', 'completed'] &&
+        incoming().published is bool &&
+        incoming().createdBy == request.auth.uid &&
+        (
+          isCourseAdmin() ||
+          (isApprovedTeacher() &&
+            incoming().published == false &&
+            (!('courseId' in incoming()) || isCourseEditor(incoming().courseId)))
+        );
+
+      allow update: if unchanged('id') &&
+        unchanged('createdBy') &&
+        unchanged('createdAt') &&
+        (
+          isCourseAdmin() ||
+          (isApprovedTeacher() &&
+            existing().createdBy == request.auth.uid &&
+            unchanged('published'))
+        );
+
+      allow delete: if isCourseAdmin();
+
+      // Private live session meeting URLs / passcodes (never exposed publicly)
+      match /access/{accessDocId} {
+        allow read: if isCourseAdmin() ||
+          (isApprovedTeacher() && get(/databases/$(database)/documents/liveClasses/$(liveClassId)).data.createdBy == request.auth.uid) ||
+          (isActiveAccount() &&
+            get(/databases/$(database)/documents/liveClasses/$(liveClassId)).data.published == true &&
+            (
+              get(/databases/$(database)/documents/liveClasses/$(liveClassId)).data.accessType == 'free' ||
+              hasPaidEntitlement(request.auth.uid, liveClassId) ||
+              (('courseId' in get(/databases/$(database)/documents/liveClasses/$(liveClassId)).data) &&
+                hasPaidEntitlement(request.auth.uid, get(/databases/$(database)/documents/liveClasses/$(liveClassId)).data.courseId))
+            ));
+        allow write: if isCourseAdmin() ||
+          (isApprovedTeacher() && get(/databases/$(database)/documents/liveClasses/$(liveClassId)).data.createdBy == request.auth.uid);
+      }
+    }
+
+    // ------------------------------------------------------------------------
+    // 6. Digital Library (Ownership & Restricted Content Isolation)
+    // ------------------------------------------------------------------------
+    match /libraryItems/{itemId} {
+      // Catalog metadata readable when published; restricted files live under /content subcollection.
+      allow read: if existing().published == true ||
+        isCourseAdmin() ||
+        existing().createdBy == request.auth.uid;
+
+      allow create: if isValidId(itemId) &&
+        incoming().id == itemId &&
+        isNonEmptyString(incoming().title, 3, 140) &&
+        isValidCategory(incoming().category) &&
+        isValidAccessType(incoming().accessType) &&
+        incoming().published is bool &&
+        incoming().createdBy == request.auth.uid &&
+        (
+          isCourseAdmin() ||
+          (isApprovedTeacher() && incoming().published == false)
+        );
+
+      allow update: if unchanged('id') &&
+        unchanged('createdBy') &&
+        unchanged('createdAt') &&
+        (
+          isCourseAdmin() ||
+          (isApprovedTeacher() &&
+            existing().createdBy == request.auth.uid &&
+            unchanged('published'))
+        );
+
+      allow delete: if isCourseAdmin();
+
+      match /content/{contentDocId} {
+        allow read: if isCourseAdmin() ||
+          (isApprovedTeacher() && get(/databases/$(database)/documents/libraryItems/$(itemId)).data.createdBy == request.auth.uid) ||
+          (get(/databases/$(database)/documents/libraryItems/$(itemId)).data.published == true &&
+            (get(/databases/$(database)/documents/libraryItems/$(itemId)).data.accessType == 'free' ||
+              hasPaidEntitlement(request.auth.uid, itemId)));
+        allow write: if isCourseAdmin() ||
+          (isApprovedTeacher() && get(/databases/$(database)/documents/libraryItems/$(itemId)).data.createdBy == request.auth.uid);
+      }
+    }
+
+    // ------------------------------------------------------------------------
+    // 7. Certificates (ZERO client creation/modification by learners!)
+    //    Issued and revoked EXCLUSIVELY by trusted Admin SDK / Cloud Functions.
+    // ------------------------------------------------------------------------
+    match /certificates/{certificateId} {
+      allow read: if isPlatformAdmin() ||
+        existing().recipientUid == request.auth.uid ||
+        isLinkedParent(existing().recipientUid);
+      allow create, update, delete: if false; // Trusted backend / Cloud Functions ONLY
+    }
+
+    // Minimal non-PII public verification endpoint (get by exact code only; no list scraping)
+    match /publicCertificates/{verificationCode} {
+      allow get: if true;
+      allow list: if false;
+      allow create, update, delete: if false; // Trusted backend / Cloud Functions ONLY
+    }
+
+    // ------------------------------------------------------------------------
+    // 8. Contact Messages (Server-only create via POST /api/contact; admin manage)
+    //    Direct client creates are DENIED so honeypot and rate limiting cannot be bypassed.
+    // ------------------------------------------------------------------------
+    match /contactMessages/{messageId} {
+      allow read, update, delete: if isPlatformAdmin();
+      allow create: if false;
+    }
+
+    // ------------------------------------------------------------------------
+    // 9. Notifications
+    // ------------------------------------------------------------------------
+    match /notifications/{notificationId} {
+      allow read: if isPlatformAdmin() ||
+        existing().recipientUid == request.auth.uid ||
+        existing().createdBy == request.auth.uid;
+      allow create: if (isPlatformAdmin() || isApprovedTeacher()) &&
+        isValidId(notificationId) &&
+        incoming().id == notificationId &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().read == false &&
+        isNonEmptyString(incoming().title, 3, 140) &&
+        isNonEmptyString(incoming().body, 3, 1000) &&
+        incoming().category in ['academic', 'live_class', 'payment', 'assignment', 'system'];
+      allow update: if isNotSuspended() &&
+        existing().recipientUid == request.auth.uid &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['read', 'updatedAt']) &&
+        incoming().read is bool;
+      allow delete: if isSuperAdmin();
+    }
+
+    // ------------------------------------------------------------------------
+    // 10. Manual Payments, Uniqueness Locks, Audit Logs & Server-Managed Entitlements
+    //     NO automatic payment capture or client-side verification allowed!
+    // ------------------------------------------------------------------------
+    match /payments/{paymentId} {
+      // Learners read ONLY their own payment records; only authorised verifiers inspect all submissions.
+      allow read: if isPaymentVerifier() ||
+        (isSignedIn() && existing().userId == request.auth.uid);
+
+      // Learners may ONLY submit manual Mobile Money / PayPal proof for themselves
+      // on a published paid course. They CANNOT set verified/reviewed/refund fields.
+      allow create: if isActiveAccount() &&
+        isVerified() &&
+        isValidId(paymentId) &&
+        incoming().id == paymentId &&
+        incoming().userId == request.auth.uid &&
+        isValidId(incoming().courseId) &&
+        isCoursePublished(incoming().courseId) &&
+        !isCourseFree(incoming().courseId) &&
+        incoming().status in ['awaiting_payment', 'submitted_for_verification'] &&
+        incoming().paymentMethod in ['mtn_mobile_money', 'airtel_money', 'paypal'] &&
+        incoming().amount is number && incoming().amount > 0 && incoming().amount <= 50000000 &&
+        incoming().currency in ['USD', 'UGX', 'KES', 'TZS', 'RWF'] &&
+        isNonEmptyString(incoming().transactionReference, 6, 64) &&
+        !('reviewedBy' in incoming()) &&
+        !('reviewedAt' in incoming()) &&
+        !('rejectionReason' in incoming()) &&
+        !('additionalInformationRequest' in incoming()) &&
+        !('refundReference' in incoming()) &&
+        !('refundedAt' in incoming());
+
+      // Status transitions (under_review, verified, rejected, additional_info, refunded)
+      // are STRICTLY trusted Cloud Functions / Admin SDK only.
+      allow update, delete: if false;
+    }
+
+    // Transaction-reference uniqueness locks managed exclusively by Cloud Functions transactions.
+    match /paymentReferences/{normalizedRef} {
+      allow read, write: if false;
+    }
+
+    // Immutable payment audit trail: readable ONLY by authorised payment verifiers; server-only writes.
+    match /paymentAuditLogs/{logId} {
+      allow read: if isPaymentVerifier();
+      allow write: if false;
+    }
+
+    // Entitlements grant access to paid courses/library items. Admin SDK ONLY writes!
+    match /entitlements/{entitlementId} {
+      allow read: if isPaymentVerifier() ||
+        (isSignedIn() && existing().userId == request.auth.uid);
+      allow create, update, delete: if false;
+    }
+
+    // ------------------------------------------------------------------------
+    // 11. Assignments, Submissions & Attendance (Course-Ownership Scoped)
+    // ------------------------------------------------------------------------
+    match /assignments/{assignmentId} {
+      allow read: if isCourseAdmin() ||
+        isCourseEditor(existing().courseId) ||
+        (existing().published == true &&
+          isCoursePublished(existing().courseId) &&
+          (isCourseFree(existing().courseId) || hasPaidEntitlement(request.auth.uid, existing().courseId)));
+
+      allow create: if (isCourseAdmin() || isCourseEditor(incoming().courseId)) &&
+        isValidId(assignmentId) &&
+        incoming().id == assignmentId &&
+        incoming().createdBy == request.auth.uid &&
+        isNonEmptyString(incoming().title, 3, 140) &&
+        incoming().maxScore is number && incoming().maxScore >= 1 && incoming().maxScore <= 1000 &&
+        incoming().type in ['assignment', 'quiz', 'exam'] &&
+        incoming().published is bool;
+
+      allow update: if (isCourseAdmin() || isCourseEditor(existing().courseId)) &&
+        unchanged('id') &&
+        unchanged('courseId') &&
+        unchanged('createdBy');
+
+      allow delete: if isCourseAdmin() || isCourseEditor(existing().courseId);
+    }
+
+    match /submissions/{submissionId} {
+      allow read: if isCourseAdmin() ||
+        existing().studentUid == request.auth.uid ||
+        isCourseEditor(existing().courseId) ||
+        isLinkedParent(existing().studentUid);
+
+      allow create: if isActiveAccount() &&
+        isValidId(submissionId) &&
+        incoming().id == submissionId &&
+        incoming().studentUid == request.auth.uid &&
+        isEnrolled(request.auth.uid, incoming().courseId) &&
+        incoming().status == 'submitted' &&
+        incoming().score == 0 &&
+        isNonEmptyString(incoming().content, 1, 4000);
+
+      // Only owning/assigned course teacher or admin may grade; learners cannot alter scores.
+      allow update: if (isCourseAdmin() || isCourseEditor(existing().courseId)) &&
+        unchanged('id') &&
+        unchanged('assignmentId') &&
+        unchanged('courseId') &&
+        unchanged('studentUid') &&
+        unchanged('content') &&
+        incoming().status in ['graded', 'returned'] &&
+        incoming().score is number && incoming().score >= 0 && incoming().score <= 1000;
+
+      allow delete: if isSuperAdmin();
+    }
+
+    match /learnerProgress/{progressId} {
+      allow read: if isPlatformAdmin() ||
+        existing().studentUid == request.auth.uid ||
+        isCourseEditor(existing().courseId) ||
+        isLinkedParent(existing().studentUid);
+      // Strictly server-computed inside trusted Cloud Functions / Admin SDK transactions.
+      allow create, update, delete: if false;
+    }
+
+    match /attendance/{attendanceId} {
+      allow read: if isPlatformAdmin() ||
+        existing().studentUid == request.auth.uid ||
+        isLinkedParent(existing().studentUid) ||
+        (isApprovedTeacher() && existing().recordedBy == request.auth.uid);
+
+      allow create: if (isCourseAdmin() || isApprovedTeacher()) &&
+        isValidId(attendanceId) &&
+        incoming().id == attendanceId &&
+        incoming().recordedBy == request.auth.uid &&
+        incoming().status in ['present', 'late', 'absent', 'excused'] &&
+        (
+          isCourseAdmin() ||
+          (exists(/databases/$(database)/documents/liveClasses/$(incoming().liveClassId)) &&
+            get(/databases/$(database)/documents/liveClasses/$(incoming().liveClassId)).data.createdBy == request.auth.uid)
+        );
+
+      allow update: if (isCourseAdmin() ||
+          (isApprovedTeacher() && existing().recordedBy == request.auth.uid)) &&
+        unchanged('id') &&
+        unchanged('studentUid') &&
+        unchanged('liveClassId') &&
+        unchanged('recordedBy') &&
+        incoming().status in ['present', 'late', 'absent', 'excused'];
+
+      allow delete: if isSuperAdmin();
+    }
+
+    // ------------------------------------------------------------------------
+    // 12. Parent Links (Deterministic `${parentUid}_${studentUid}`, Admin-Verified)
+    // ------------------------------------------------------------------------
+    match /parentLinks/{linkId} {
+      allow read: if isPlatformAdmin() ||
+        existing().parentUid == request.auth.uid ||
+        existing().studentUid == request.auth.uid;
+
+      // Parent creates pending request ONLY; NEVER sets status='active' or verifiedBy!
+      allow create: if isActiveAccount() &&
+        linkId == incoming().parentUid + '_' + incoming().studentUid &&
+        incoming().id == linkId &&
+        incoming().parentUid == request.auth.uid &&
+        incoming().studentUid != request.auth.uid &&
+        incoming().relationship in ['parent', 'guardian'] &&
+        incoming().status == 'pending' &&
+        !('verifiedBy' in incoming());
+
+      // Activation requires Super Admin / Admin SDK verification (sets verifiedBy).
+      // Parent or student may ONLY revoke/cancel a pending or active link.
+      allow update: if unchanged('id') &&
+        unchanged('parentUid') &&
+        unchanged('studentUid') &&
+        (
+          (isSuperAdmin() &&
+            incoming().status in ['active', 'revoked', 'pending'] &&
+            (incoming().status != 'active' || incoming().verifiedBy == request.auth.uid)) ||
+          (isNotSuspended() &&
+            (existing().parentUid == request.auth.uid || existing().studentUid == request.auth.uid) &&
+            incoming().status == 'revoked' &&
+            unchanged('verifiedBy'))
+        );
+
+      allow delete: if isSuperAdmin();
+    }
+
+    // ------------------------------------------------------------------------
+    // 13. Teacher Assignments (Deterministic `${teacherUid}_${courseId}`)
+    // ------------------------------------------------------------------------
+    match /teacherAssignments/{assignmentId} {
+      allow read: if isCourseAdmin() ||
+        (isSignedIn() && existing().teacherUid == request.auth.uid);
+
+      // Only Super Admin or Course Admin assigning an ACTIVE approved teacher.
+      allow create, update: if isCourseAdmin() &&
+        assignmentId == incoming().teacherUid + '_' + incoming().courseId &&
+        incoming().id == assignmentId &&
+        isValidId(incoming().teacherUid) &&
+        isValidId(incoming().courseId) &&
+        exists(userPath(incoming().teacherUid)) &&
+        get(userPath(incoming().teacherUid)).data.role == 'teacher' &&
+        get(userPath(incoming().teacherUid)).data.status == 'active' &&
+        incoming().role in ['lead_instructor', 'assistant', 'reviewer'] &&
+        incoming().status in ['active', 'completed'] &&
+        incoming().assignedBy == request.auth.uid;
+
+      allow delete: if isSuperAdmin();
+    }
+
+    // ------------------------------------------------------------------------
+    // 14. Immutable Audit Logs (Admin SDK append-only; Super Admin read)
+    // ------------------------------------------------------------------------
+    match /auditLogs/{logId} {
+      allow read: if isSuperAdmin();
+      allow write: if false;
+    }
+
+    // Final catch-all deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

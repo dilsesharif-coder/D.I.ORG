@@ -1,0 +1,616 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "Admin Record",
+      "description": "Authorized administrator registry entry used strictly for role verification in security rules.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["admin", "course_admin", "super_admin"] },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "role", "displayName", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Non-PII learning profile and smart placement preferences for a signed-in user.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "role": { "type": "string", "enum": ["student", "teacher", "parent", "admin", "course_admin", "super_admin"] },
+        "status": { "type": "string", "enum": ["active", "pending", "suspended"] },
+        "highestLevel": { "type": "string", "maxLength": 60 },
+        "currentLevel": { "type": "string", "maxLength": 60 },
+        "currentClass": { "type": "string", "maxLength": 60 },
+        "studyGoal": { "type": "string", "enum": ["grade_level", "revision", "remedial", "advanced"] },
+        "subjectsOfInterest": { "type": "string", "maxLength": 400 },
+        "topicsOfInterest": { "type": "string", "maxLength": 500 },
+        "learnerType": { "type": "string", "enum": ["dilse_school", "independent", "adult", "international"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "role", "status", "createdAt", "updatedAt"]
+    },
+    "UserPrivateContact": {
+      "title": "User Private Contact",
+      "description": "Isolated PII document storing email, phone, and guardian contact details.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "guardianName": { "type": "string", "maxLength": 100 },
+        "studentRefCode": { "type": "string", "maxLength": 60 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "updatedAt"]
+    },
+    "Enrollment": {
+      "title": "Enrollment",
+      "description": "Learner enrolment and lesson completion progress for a course.",
+      "type": "object",
+      "properties": {
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "courseTitle": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "category": { "type": "string", "enum": ["nursery", "primary", "secondary", "tertiary", "adult"] },
+        "className": { "type": "string", "maxLength": 60 },
+        "progressPercent": { "type": "number" },
+        "completedLessonIds": { "type": "array" },
+        "status": { "type": "string", "enum": ["enrolled", "in_progress", "completed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["courseId", "userId", "courseTitle", "category", "progressPercent", "completedLessonIds", "status", "createdAt", "updatedAt"]
+    },
+    "Course": {
+      "title": "Course",
+      "description": "Structured course offered across Nursery, Primary, Secondary, Tertiary, or Adult Education.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "category": { "type": "string", "enum": ["nursery", "primary", "secondary", "tertiary", "adult"] },
+        "className": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "topic": { "type": "string", "maxLength": 120 },
+        "accessType": { "type": "string", "enum": ["free", "paid"] },
+        "priceUsd": { "type": "number" },
+        "deliveryMode": { "type": "string", "enum": ["self-paced", "live", "recorded", "hybrid"] },
+        "instructorName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "instructorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "durationLabel": { "type": "string", "maxLength": 40 },
+        "lessonCount": { "type": "number" },
+        "summary": { "type": "string", "minLength": 10, "maxLength": 600 },
+        "published": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "category", "className", "subject", "accessType", "priceUsd", "deliveryMode", "instructorName", "lessonCount", "summary", "published", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Lesson": {
+      "title": "Lesson",
+      "description": "Individual recorded lesson, reading, live session, assignment, or quiz inside a course.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "order": { "type": "number" },
+        "type": { "type": "string", "enum": ["recorded", "reading", "live", "assignment", "quiz"] },
+        "durationMinutes": { "type": "number" },
+        "summary": { "type": "string", "maxLength": 500 },
+        "notesContent": { "type": "string", "maxLength": 3000 },
+        "published": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "courseId", "title", "order", "type", "durationMinutes", "published", "createdAt", "updatedAt"]
+    },
+    "EducationLevel": {
+      "title": "Education Level",
+      "description": "Managed education level and class tier (e.g., Baby Class, Primary 4, Senior 3, Diploma).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "category": { "type": "string", "enum": ["nursery", "primary", "secondary", "tertiary", "adult"] },
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "ageRange": { "type": "string", "maxLength": 40 },
+        "order": { "type": "number" },
+        "description": { "type": "string", "maxLength": 300 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "category", "name", "order", "createdBy", "createdAt", "updatedAt"]
+    },
+    "LiveClass": {
+      "title": "Live Class",
+      "description": "Scheduled live online lesson.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "category": { "type": "string", "enum": ["nursery", "primary", "secondary", "tertiary", "adult"] },
+        "className": { "type": "string", "maxLength": 60 },
+        "subject": { "type": "string", "maxLength": 80 },
+        "instructorName": { "type": "string", "maxLength": 100 },
+        "scheduledDate": { "type": "string", "maxLength": 30 },
+        "scheduledTime": { "type": "string", "maxLength": 30 },
+        "durationMinutes": { "type": "number" },
+        "accessType": { "type": "string", "enum": ["free", "paid"] },
+        "status": { "type": "string", "enum": ["upcoming", "live", "completed"] },
+        "published": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "category", "className", "subject", "instructorName", "scheduledDate", "scheduledTime", "durationMinutes", "accessType", "status", "published", "createdBy", "createdAt", "updatedAt"]
+    },
+    "LibraryItem": {
+      "title": "Library Item",
+      "description": "Digital library book, note pack, past paper, or worksheet.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "author": { "type": "string", "maxLength": 100 },
+        "category": { "type": "string", "enum": ["nursery", "primary", "secondary", "tertiary", "adult"] },
+        "className": { "type": "string", "maxLength": 60 },
+        "subject": { "type": "string", "maxLength": 80 },
+        "resourceType": { "type": "string", "enum": ["book", "notes", "past_paper", "worksheet"] },
+        "pages": { "type": "number" },
+        "accessType": { "type": "string", "enum": ["free", "paid"] },
+        "summary": { "type": "string", "maxLength": 400 },
+        "published": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "author", "category", "className", "subject", "resourceType", "pages", "accessType", "published", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Certificate": {
+      "title": "Certificate",
+      "description": "Certificate of completion issued to a learner for a finished course.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "courseTitle": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "category": { "type": "string", "enum": ["nursery", "primary", "secondary", "tertiary", "adult"] },
+        "verificationCode": { "type": "string", "minLength": 6, "maxLength": 40 },
+        "issuedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "recipientUid", "recipientName", "courseId", "courseTitle", "category", "verificationCode", "issuedAt"]
+    },
+    "ContactMessage": {
+      "title": "Contact Message",
+      "description": "Inquiry submitted via the public Contact Us page.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "email": { "type": "string", "minLength": 5, "maxLength": 160 },
+        "role": { "type": "string", "maxLength": 40 },
+        "subject": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "message": { "type": "string", "minLength": 10, "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["new", "reviewed"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "email", "subject", "message", "status", "createdAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Targeted notification for a student, teacher, parent, or administrator.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "body": { "type": "string", "minLength": 3, "maxLength": 600 },
+        "category": { "type": "string", "enum": ["academic", "live_class", "payment", "assignment", "system"] },
+        "read": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "recipientUid", "title", "body", "category", "read", "createdBy", "createdAt"]
+    },
+    "Payment": {
+      "title": "Payment",
+      "description": "Course payment or scholarship ledger record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "courseTitle": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "amountUsd": { "type": "number" },
+        "currency": { "type": "string", "minLength": 3, "maxLength": 10 },
+        "provider": { "type": "string", "enum": ["pending_checkout", "mobile_money", "card", "scholarship"] },
+        "status": { "type": "string", "enum": ["pending", "verified", "failed", "refunded"] },
+        "referenceCode": { "type": "string", "minLength": 4, "maxLength": 60 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "courseId", "courseTitle", "amountUsd", "currency", "provider", "status", "referenceCode", "createdAt", "updatedAt"]
+    },
+    "Assignment": {
+      "title": "Assignment",
+      "description": "Online assignment, quiz, or examination linked to a course.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "courseTitle": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "className": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "title": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "instructions": { "type": "string", "minLength": 5, "maxLength": 2000 },
+        "dueDate": { "type": "string", "minLength": 4, "maxLength": 30 },
+        "maxScore": { "type": "number" },
+        "type": { "type": "string", "enum": ["assignment", "quiz", "exam"] },
+        "published": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "courseId", "courseTitle", "className", "subject", "title", "instructions", "dueDate", "maxScore", "type", "published", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Submission": {
+      "title": "Submission",
+      "description": "Learner work submitted against an assignment, quiz, or examination.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assignmentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "content": { "type": "string", "minLength": 5, "maxLength": 4000 },
+        "score": { "type": "number" },
+        "feedback": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["submitted", "graded", "returned"] },
+        "submittedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "assignmentId", "courseId", "studentUid", "studentName", "content", "score", "status", "submittedAt", "updatedAt"]
+    },
+    "LearnerProgress": {
+      "title": "Learner Progress",
+      "description": "Cross-course mastery summary accessible to learner, linked parents, teachers, and admins.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "courseTitle": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "className": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "completedLessons": { "type": "number" },
+        "totalLessons": { "type": "number" },
+        "progressPercent": { "type": "number" },
+        "averageQuizScore": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "studentUid", "studentName", "courseId", "courseTitle", "className", "completedLessons", "totalLessons", "progressPercent", "averageQuizScore", "updatedAt"]
+    },
+    "Attendance": {
+      "title": "Attendance",
+      "description": "Live class attendance record for a student.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "liveClassId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "liveClassTitle": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "studentUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "status": { "type": "string", "enum": ["present", "late", "absent", "excused"] },
+        "sessionDate": { "type": "string", "minLength": 4, "maxLength": 30 },
+        "recordedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "liveClassId", "liveClassTitle", "studentUid", "studentName", "status", "sessionDate", "recordedBy", "createdAt"]
+    },
+    "ParentLink": {
+      "title": "Parent Link",
+      "description": "Authorized link between a parent/guardian account and a student account (ID: parentUid_studentUid).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "parentUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "parentName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "studentUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "relationship": { "type": "string", "enum": ["parent", "guardian"] },
+        "status": { "type": "string", "enum": ["pending", "active", "revoked"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "parentUid", "parentName", "studentUid", "studentName", "relationship", "status", "createdAt", "updatedAt"]
+    },
+    "TeacherAssignment": {
+      "title": "Teacher Assignment",
+      "description": "Allocation of an approved teacher to a specific course, class, and subject.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teacherUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teacherName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "courseTitle": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "category": { "type": "string", "enum": ["nursery", "primary", "secondary", "tertiary", "adult"] },
+        "className": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "role": { "type": "string", "enum": ["lead_instructor", "assistant", "reviewer"] },
+        "status": { "type": "string", "enum": ["active", "completed"] },
+        "assignedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "teacherUid", "teacherName", "courseId", "courseTitle", "category", "className", "subject", "role", "status", "assignedBy", "createdAt", "updatedAt"]
+    },
+    "UserBookmark": {
+      "title": "User Bookmark",
+      "description": "Saved course, lesson, or digital library resource under a user's profile.",
+      "type": "object",
+      "properties": {
+        "itemId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "itemType": { "type": "string", "enum": ["course", "library", "lesson"] },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["itemId", "itemType", "title", "createdAt"]
+    },
+    "UserNotification": {
+      "title": "User Notification",
+      "description": "User-scoped notification inbox item under users/{userId}/notifications.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "body": { "type": "string", "minLength": 3, "maxLength": 600 },
+        "category": { "type": "string", "enum": ["academic", "live_class", "payment", "assignment", "system"] },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "body", "category", "read", "createdAt"]
+    },
+    "CourseModule": {
+      "title": "Course Module",
+      "description": "Structured chapter or curriculum unit under courses/{courseId}/modules.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "order": { "type": "number" },
+        "summary": { "type": "string", "maxLength": 500 },
+        "published": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "courseId", "title", "order", "published", "createdAt", "updatedAt"]
+    },
+    "CourseMaterial": {
+      "title": "Course Material",
+      "description": "Study notes, worksheet, slides, or past paper attached under courses/{courseId}/materials.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "resourceType": { "type": "string", "enum": ["notes", "worksheet", "slides", "past_paper"] },
+        "pages": { "type": "number" },
+        "summary": { "type": "string", "maxLength": 400 },
+        "published": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "courseId", "title", "resourceType", "pages", "published", "createdAt", "updatedAt"]
+    },
+    "CourseAnnouncement": {
+      "title": "Course Announcement",
+      "description": "Instructor update posted under courses/{courseId}/announcements.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "body": { "type": "string", "minLength": 5, "maxLength": 1200 },
+        "authorName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "published": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "courseId", "title", "body", "authorName", "createdBy", "published", "createdAt"]
+    },
+    "Entitlement": {
+      "title": "Paid Entitlement",
+      "description": "Server-managed entitlement granting a learner access to a paid course or digital library item.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 3, "maxLength": 128 },
+        "userId": { "type": "string", "minLength": 3, "maxLength": 128 },
+        "resourceType": { "type": "string", "enum": ["course", "library_item"] },
+        "resourceId": { "type": "string", "minLength": 3, "maxLength": 128 },
+        "paymentId": { "type": "string", "minLength": 3, "maxLength": 128 },
+        "status": { "type": "string", "enum": ["active", "revoked", "expired"] },
+        "grantedAt": { "type": "string", "format": "date-time" },
+        "revokedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "resourceType", "resourceId", "paymentId", "status", "grantedAt"]
+    },
+    "PublicCertificate": {
+      "title": "Public Certificate Verification Record",
+      "description": "Minimal non-PII public lookup record keyed strictly by verification code (no listing allowed).",
+      "type": "object",
+      "properties": {
+        "verificationCode": { "type": "string", "minLength": 6, "maxLength": 40 },
+        "recipientDisplayName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "courseTitle": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "category": { "type": "string", "enum": ["nursery", "primary", "secondary", "tertiary", "adult"] },
+        "status": { "type": "string", "enum": ["valid", "revoked"] },
+        "issuedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["verificationCode", "recipientDisplayName", "courseTitle", "category", "status", "issuedAt"]
+    },
+    "AuditLog": {
+      "title": "Security Audit Log",
+      "description": "Immutable append-only audit record written exclusively by Admin SDK / Cloud Functions.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string" },
+        "actorRole": { "type": "string" },
+        "action": { "type": "string" },
+        "targetPath": { "type": "string" },
+        "summary": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "actorRole", "action", "targetPath", "summary", "createdAt"]
+    },
+    "LiveClassAccess": {
+      "title": "Live Class Private Access",
+      "description": "Isolated meeting links and passcodes readable only by enrolled/entitled learners, assigned teachers, and admins.",
+      "type": "object",
+      "properties": {
+        "meetingUrl": { "type": "string", "maxLength": 500 },
+        "passcode": { "type": "string", "maxLength": 80 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["meetingUrl"]
+    },
+    "LibraryContent": {
+      "title": "Digital Library Restricted Content",
+      "description": "Isolated storage path / download metadata gated by paid entitlements or publication status.",
+      "type": "object",
+      "properties": {
+        "storagePath": { "type": "string", "maxLength": 400 },
+        "checksum": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["storagePath"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Role registry for course and super administrators."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Non-PII user learning profile and smart placement preferences."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateContact" },
+      "description": "Isolated private contact info (email, phone, guardian)."
+    },
+    "/users/{userId}/enrollments/{courseId}": {
+      "schema": { "$ref": "#/entities/Enrollment" },
+      "description": "User course enrollments and lesson progress."
+    },
+    "/users/{userId}/bookmarks/{itemId}": {
+      "schema": { "$ref": "#/entities/UserBookmark" },
+      "description": "Saved courses, lessons, and library items for the user."
+    },
+    "/users/{userId}/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/UserNotification" },
+      "description": "User-scoped notification inbox items."
+    },
+    "/educationLevels/{levelId}": {
+      "schema": { "$ref": "#/entities/EducationLevel" },
+      "description": "Admin-managed education levels and classes."
+    },
+    "/courses/{courseId}": {
+      "schema": { "$ref": "#/entities/Course" },
+      "description": "Catalog of free and paid courses across all five education categories."
+    },
+    "/courses/{courseId}/lessons/{lessonId}": {
+      "schema": { "$ref": "#/entities/Lesson" },
+      "description": "Course lessons, recorded lectures, notes, assignments, and quizzes."
+    },
+    "/courses/{courseId}/modules/{moduleId}": {
+      "schema": { "$ref": "#/entities/CourseModule" },
+      "description": "Structured course chapters and curriculum modules."
+    },
+    "/courses/{courseId}/materials/{materialId}": {
+      "schema": { "$ref": "#/entities/CourseMaterial" },
+      "description": "Downloadable notes, worksheets, slides, and past papers inside a course."
+    },
+    "/courses/{courseId}/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/CourseAnnouncement" },
+      "description": "Instructor announcements for enrolled learners."
+    },
+    "/liveClasses/{liveClassId}": {
+      "schema": { "$ref": "#/entities/LiveClass" },
+      "description": "Scheduled live online lesson sessions."
+    },
+    "/libraryItems/{itemId}": {
+      "schema": { "$ref": "#/entities/LibraryItem" },
+      "description": "Digital library books, notes, worksheets, and past papers."
+    },
+    "/certificates/{certificateId}": {
+      "schema": { "$ref": "#/entities/Certificate" },
+      "description": "Verified certificates of completion."
+    },
+    "/contactMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/ContactMessage" },
+      "description": "Public contact form inquiries readable only by administrators."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "Platform notifications delivered to students, teachers, parents, and admins."
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/Payment" },
+      "description": "Course payment and scholarship ledger records."
+    },
+    "/assignments/{assignmentId}": {
+      "schema": { "$ref": "#/entities/Assignment" },
+      "description": "Assignments, quizzes, and examinations linked to courses."
+    },
+    "/submissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/Submission" },
+      "description": "Student assignment submissions and instructor grading."
+    },
+    "/learnerProgress/{progressId}": {
+      "schema": { "$ref": "#/entities/LearnerProgress" },
+      "description": "Cross-course mastery metrics for learners, linked parents, teachers, and admins."
+    },
+    "/attendance/{attendanceId}": {
+      "schema": { "$ref": "#/entities/Attendance" },
+      "description": "Live class attendance records."
+    },
+    "/parentLinks/{linkId}": {
+      "schema": { "$ref": "#/entities/ParentLink" },
+      "description": "Verified parent/guardian to student linkages."
+    },
+    "/teacherAssignments/{assignmentDocId}": {
+      "schema": { "$ref": "#/entities/TeacherAssignment" },
+      "description": "Official teacher allocations using deterministic ID ${teacherUid}_${courseId}."
+    },
+    "/entitlements/{entitlementId}": {
+      "schema": { "$ref": "#/entities/Entitlement" },
+      "description": "Server-managed paid access entitlements (${userId}_${resourceId}). Client writes denied."
+    },
+    "/publicCertificates/{verificationCode}": {
+      "schema": { "$ref": "#/entities/PublicCertificate" },
+      "description": "Minimal non-PII certificate lookup records (get by exact code only; list denied)."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable Admin SDK security audit trail readable by super_admin only."
+    },
+    "/liveClasses/{liveClassId}/access/{accessDocId}": {
+      "schema": { "$ref": "#/entities/LiveClassAccess" },
+      "description": "Private meeting URLs/passcodes isolated from public liveClasses metadata."
+    },
+    "/libraryItems/{itemId}/content/{contentDocId}": {
+      "schema": { "$ref": "#/entities/LibraryContent" },
+      "description": "Protected library file references gated by paid entitlements."
+    }
+  }
+}
